@@ -1277,12 +1277,10 @@ fn load_postgres_snapshot(
     let schema: EntitySchema =
         serde_json::from_value(schema_value).context("decoding postgres schema")?;
     let history = if include_history {
-        let history_value: Value = row.get("history");
-        let legacy_history: Vec<HistoricalSnapshot> =
-            serde_json::from_value(history_value).context("decoding postgres history")?;
         let stored_history = load_postgres_history(client, deployment)?;
         if stored_history.is_empty() {
-            legacy_history
+            let history_value: Value = row.get("history");
+            serde_json::from_value(history_value).context("decoding postgres history")?
         } else {
             stored_history
         }
@@ -1434,6 +1432,10 @@ fn optional_u64(value: Option<i64>) -> anyhow::Result<Option<u64>> {
         .transpose()
 }
 
+fn legacy_history_column_value() -> Value {
+    Value::Array(Vec::new())
+}
+
 fn write_postgres_snapshot(
     client: &mut Client,
     deployment: &str,
@@ -1445,7 +1447,7 @@ fn write_postgres_snapshot(
     let mut tx = client.transaction()?;
     let checkpoint = serde_json::to_value(&snapshot.checkpoint)?;
     let schema = serde_json::to_value(&snapshot.schema)?;
-    let history = serde_json::to_value(&snapshot.history)?;
+    let history = legacy_history_column_value();
     let version = i32::try_from(snapshot.version).context("snapshot version overflows postgres")?;
     tx.execute(
         r#"
@@ -2921,6 +2923,11 @@ mod tests {
     }
 
     #[test]
+    fn legacy_history_column_is_empty_array() {
+        assert_eq!(legacy_history_column_value(), serde_json::json!([]));
+    }
+
+    #[test]
     fn postgres_roundtrip_when_url_is_set() -> anyhow::Result<()> {
         let Ok(url) = env::var("UGRAPH_TEST_POSTGRES_URL") else {
             return Ok(());
@@ -2940,6 +2947,14 @@ mod tests {
         assert_eq!(loaded.entities[0].entity, "Protocol");
         assert_eq!(loaded.dynamic_sources.len(), 1);
         assert_eq!(loaded.history.len(), snapshot.history.len());
+        let mut client = connect(&url)?;
+        let legacy_col: Value = client
+            .query_one(
+                "select history from ugraph_deployments where id = $1",
+                &[&deployment],
+            )?
+            .get("history");
+        assert_eq!(legacy_col, serde_json::json!([]));
         cleanup(&url, &deployment)?;
         Ok(())
     }

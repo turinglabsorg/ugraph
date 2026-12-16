@@ -19,19 +19,19 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
-    shm_size: 64mb
+    shm_size: 128mb
     command:
       - postgres
       - -c
-      - shared_buffers=64MB
+      - shared_buffers=128MB
       - -c
-      - max_connections=30
+      - max_connections=40
       - -c
-      - work_mem=2MB
+      - work_mem=4MB
       - -c
-      - maintenance_work_mem=32MB
+      - maintenance_work_mem=64MB
       - -c
-      - effective_cache_size=256MB
+      - effective_cache_size=512MB
     environment:
       POSTGRES_DB: ${UGRAPH_POSTGRES_DB:-ugraph}
       POSTGRES_USER: ${UGRAPH_POSTGRES_USER:-ugraph}
@@ -45,7 +45,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
-    mem_limit: 512m
+    mem_limit: 1024m
 
   api:
     image: ${UGRAPH_IMAGE:?UGRAPH_IMAGE is required}
